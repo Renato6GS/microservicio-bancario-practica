@@ -1,0 +1,88 @@
+# Deployment: define cómo se despliega y escala el microservicio
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bank-microservice
+  namespace: bank-system
+  labels:
+    app: bank-microservice
+    version: "1.0.0"
+spec:
+  replicas: 2  # Alta disponibilidad: 2 réplicas mínimo
+  selector:
+    matchLabels:
+      app: bank-microservice
+  strategy:
+    type: RollingUpdate        # Actualización sin downtime
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: bank-microservice
+        version: "1.0.0"
+    spec:
+      # Security Context a nivel de Pod
+      securityContext:
+        runAsNonRoot: true # Prohibir ejecución como root
+        runAsUser: 1000    # UID del usuario bankapp
+        runAsGroup: 1000
+        fsGroup: 1000
+
+      containers:
+        - name: bank-microservice
+          image: bank-microservice:1.0.0   # Imagen local (Minikube)
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 3000
+              protocol: TCP
+              name: http
+
+          # Variables desde ConfigMap
+          envFrom:
+            - configMapRef:
+                name: bank-config
+            - secretRef:
+                name: bank-secrets
+
+          # Security Context a nivel de Container
+          securityContext:
+            allowPrivilegeEscalation: false  # No escalar privilegios
+            readOnlyRootFilesystem: true     # Filesystem de solo lectura
+            capabilities:
+              drop:
+                - ALL                        # Eliminar TODAS las capabilities de Linux
+
+          # Límites de recursos (evitar monopolización)
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "200m"
+
+          # Health checks (Kubernetes usa estos para saber si el pod está sano)
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+      # Buenas prácticas adicionales
+      automountServiceAccountToken: false  # No montar token si no se necesita
+      terminationGracePeriodSeconds: 30

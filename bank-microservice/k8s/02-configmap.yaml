@@ -1,0 +1,13 @@
+# ConfigMap: configuración NO sensible del microservicio
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bank-config
+  namespace: bank-system
+  labels:
+    app: bank-microservice
+data:
+  NODE_ENV: "production"
+  PORT: "3000"
+  LOG_LEVEL: "info"
+  APP_NAME: "bank-microservice"
